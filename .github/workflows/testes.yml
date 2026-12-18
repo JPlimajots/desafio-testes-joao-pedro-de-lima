@@ -1,0 +1,65 @@
+name: testes
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    name: pytest (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.13"]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Instalar dependências
+        run: pip install -r requirements.txt
+
+      - name: Executar a suíte com cobertura do pacote app
+        run: |
+          pytest --cov=app --cov-report=term-missing --cov-report=xml --cov-report=html \
+                 --junitxml=relatorio-testes.xml 2>&1 | tee saida-pytest.txt
+          exit ${PIPESTATUS[0]}
+
+      - name: Publicar resumo no job
+        if: always()
+        run: |
+          {
+            echo "## Resultado da suíte (Python ${{ matrix.python-version }})"
+            echo '```'
+            grep -E "passed|failed|error" saida-pytest.txt | tail -n 1 || echo "sem resultado"
+            echo '```'
+            echo "## Cobertura do pacote app"
+            coverage report --format=markdown || echo "sem dados de cobertura"
+            echo "## Defeitos conhecidos (xfail)"
+            echo '```'
+            grep -E "^XFAIL" saida-pytest.txt | sed -E 's/.* - (DEF-[0-9]+).*/\1/' | sort | uniq -c || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publicar artefatos (log, JUnit e cobertura)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultados-python-${{ matrix.python-version }}
+          path: |
+            saida-pytest.txt
+            relatorio-testes.xml
+            coverage.xml
+            htmlcov/
+          retention-days: 14

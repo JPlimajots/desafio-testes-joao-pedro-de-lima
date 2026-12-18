@@ -6,3 +6,5 @@ __pycache__/
 .coverage
 htmlcov/
 coverage.xml
+relatorio-testes.xml
+saida-pytest.txt
